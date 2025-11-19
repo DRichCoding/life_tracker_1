@@ -1,0 +1,139 @@
+import 'package:flutter/material.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
+
+class NotesScreen extends StatefulWidget {
+  const NotesScreen({super.key});
+
+  @override
+  State<NotesScreen> createState() => _NotesScreenState();
+}
+
+class _NotesScreenState extends State<NotesScreen> {
+  final TextEditingController _controller = TextEditingController();
+
+  // CREATE
+  Future<void> addNote() async {
+    if (_controller.text.isEmpty) return;
+
+    await FirebaseFirestore.instance.collection('notes').add({
+      'text': _controller.text,
+      'createdAt': DateTime.now(),
+    });
+
+    _controller.clear();
+  }
+
+  // UPDATE
+  Future<void> updateNote(String id, String text) async {
+    await FirebaseFirestore.instance
+        .collection('notes')
+        .doc(id)
+        .update({'text': text});
+  }
+
+  // DELETE
+  Future<void> deleteNote(String id) async {
+    await FirebaseFirestore.instance
+        .collection('notes')
+        .doc(id)
+        .delete();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(title: const Text("Firestore Notes")),
+      body: Column(
+        children: [
+          // Input box + ADD button
+          Padding(
+            padding: const EdgeInsets.all(12.0),
+            child: Row(
+              children: [
+                Expanded(
+                  child: TextField(
+                    controller: _controller,
+                    decoration: const InputDecoration(
+                      hintText: "Write a note...",
+                    ),
+                  ),
+                ),
+                IconButton(
+                  icon: const Icon(Icons.add),
+                  onPressed: addNote,
+                ),
+              ],
+            ),
+          ),
+
+          // REAL TIME LIST OF NOTES
+          Expanded(
+            child: StreamBuilder<QuerySnapshot>(
+              stream: FirebaseFirestore.instance
+                  .collection('notes')
+                  .orderBy('createdAt', descending: true)
+                  .snapshots(),
+              builder: (context, snapshot) {
+                if (!snapshot.hasData) {
+                  return const Center(child: CircularProgressIndicator());
+                }
+
+                final docs = snapshot.data!.docs;
+
+                return ListView(
+                  children: docs.map((doc) {
+                    final id = doc.id;
+                    final text = doc['text'];
+
+                    return ListTile(
+                      title: Text(text),
+
+                      trailing: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          // UPDATE BUTTON
+                          IconButton(
+                            icon: const Icon(Icons.edit),
+                            onPressed: () {
+                              TextEditingController editController =
+                                  TextEditingController(text: text);
+
+                              showDialog(
+                                context: context,
+                                builder: (_) => AlertDialog(
+                                  title: const Text("Edit Note"),
+                                  content: TextField(
+                                    controller: editController,
+                                  ),
+                                  actions: [
+                                    TextButton(
+                                      onPressed: () {
+                                        updateNote(id, editController.text);
+                                        Navigator.pop(context);
+                                      },
+                                      child: const Text("Save"),
+                                    ),
+                                  ],
+                                ),
+                              );
+                            },
+                          ),
+
+                          // DELETE BUTTON
+                          IconButton(
+                            icon: const Icon(Icons.delete),
+                            onPressed: () => deleteNote(id),
+                          ),
+                        ],
+                      ),
+                    );
+                  }).toList(),
+                );
+              },
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
